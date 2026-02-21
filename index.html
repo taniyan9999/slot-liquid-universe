@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Liquid Universe - Slot Machine</title>
+<style>
+/* ===== RESET & BASE ===== */
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;font-family:'Segoe UI',sans-serif;background:#0a0a2e;color:#fff;user-select:none;-webkit-user-select:none}
+
+/* ===== BACKGROUND ===== */
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0}
+
+/* ===== MAIN CONTAINER ===== */
+#game{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:10px}
+
+/* ===== TITLE ===== */
+#title{font-size:clamp(1.2rem,4vw,2.2rem);font-weight:900;letter-spacing:0.1em;margin-bottom:8px;background:linear-gradient(90deg,#00d4ff,#a855f7,#ff6bcb,#00d4ff);background-size:300% 100%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:titleShift 4s ease infinite;filter:url(#gooey-text);text-align:center}
+@keyframes titleShift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+
+/* ===== CREDIT / BET BAR ===== */
+#info-bar{display:flex;gap:clamp(10px,3vw,30px);align-items:center;margin-bottom:10px;font-size:clamp(0.7rem,2.5vw,1rem)}
+.info-box{background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:12px;padding:6px 14px;text-align:center;min-width:80px}
+.info-box .label{font-size:0.7em;opacity:0.6;margin-bottom:2px}
+.info-box .value{font-weight:700;font-size:1.1em;color:#00d4ff}
+#win-display .value{color:#ffd700}
+
+/* ===== SLOT FRAME ===== */
+#slot-frame{position:relative;display:flex;gap:clamp(6px,2vw,16px);padding:clamp(10px,3vw,24px);border-radius:20px;background:rgba(10,10,60,0.7);border:2px solid rgba(100,140,255,0.3);filter:url(#liquid-border);margin-bottom:12px}
+
+/* ===== REEL ===== */
+.reel-container{position:relative;width:clamp(80px,22vw,140px);height:clamp(220px,45vh,360px);overflow:hidden;border-radius:14px;background:rgba(0,0,30,0.8);border:2px solid rgba(80,120,255,0.25);box-shadow:inset 0 0 30px rgba(0,100,255,0.15)}
+.reel-strip{position:absolute;top:0;left:0;width:100%;transition:none}
+.reel-symbol{width:100%;display:flex;align-items:center;justify-content:center}
+.reel-symbol canvas{width:80%;height:80%}
+
+/* Highlight line */
+.reel-container::before{content:'';position:absolute;top:50%;left:0;right:0;height:33.33%;transform:translateY(-50%);border-top:2px solid rgba(0,200,255,0.4);border-bottom:2px solid rgba(0,200,255,0.4);z-index:2;pointer-events:none;box-shadow:0 0 15px rgba(0,200,255,0.15)}
+
+/* ===== CONTROLS ===== */
+#controls{display:flex;gap:clamp(8px,2vw,16px);align-items:center;margin-bottom:8px;flex-wrap:wrap;justify-content:center}
+
+/* BET buttons */
+.bet-btn{padding:8px 16px;border:2px solid rgba(0,200,255,0.4);border-radius:25px;background:rgba(0,50,100,0.4);color:#00d4ff;font-size:clamp(0.7rem,2vw,0.9rem);font-weight:700;cursor:pointer;transition:all 0.2s}
+.bet-btn:hover,.bet-btn.active{background:rgba(0,120,200,0.5);border-color:#00d4ff;box-shadow:0 0 15px rgba(0,200,255,0.3)}
+.bet-btn.active{background:rgba(0,150,255,0.5)}
+
+/* SPIN button */
+#spin-btn{position:relative;padding:clamp(12px,3vw,18px) clamp(30px,8vw,60px);border:none;border-radius:30px;background:linear-gradient(180deg,#6c3ce0,#4a1fa0);color:#fff;font-size:clamp(1rem,3.5vw,1.5rem);font-weight:900;letter-spacing:0.15em;cursor:pointer;overflow:hidden;transition:transform 0.15s,box-shadow 0.15s;box-shadow:0 6px 25px rgba(100,60,224,0.5),inset 0 -3px 0 rgba(0,0,0,0.3);filter:url(#gooey-text)}
+#spin-btn:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(100,60,224,0.7),inset 0 -3px 0 rgba(0,0,0,0.3)}
+#spin-btn:active{transform:translateY(3px) scale(0.96);box-shadow:0 2px 10px rgba(100,60,224,0.5),inset 0 3px 0 rgba(0,0,0,0.2)}
+#spin-btn.disabled{opacity:0.4;pointer-events:none}
+#spin-btn .drip{position:absolute;bottom:-8px;width:12px;height:16px;background:linear-gradient(180deg,#6c3ce0,#9b6eff);border-radius:0 0 50% 50%;animation:drip 2.5s ease-in-out infinite}
+#spin-btn .drip:nth-child(2){left:25%;animation-delay:0.8s}
+#spin-btn .drip:nth-child(3){left:65%;animation-delay:1.6s}
+@keyframes drip{0%,100%{transform:translateY(0);opacity:0.7}50%{transform:translateY(8px);opacity:1}}
+
+/* ===== MESSAGE ===== */
+#message{font-size:clamp(0.8rem,2.5vw,1.1rem);min-height:1.5em;opacity:0.8;text-align:center;margin-top:4px}
+
+/* ===== OVERLAY EFFECTS ===== */
+#fx-layer{position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;pointer-events:none;overflow:hidden}
+#waterfall{position:absolute;top:-110%;left:0;width:100%;height:120%;background:linear-gradient(180deg,rgba(20,40,180,0.0),rgba(30,60,200,0.85),rgba(60,20,160,0.9),rgba(20,40,180,0.0));filter:url(#liquid-waterfall);opacity:0;transition:none}
+#reach-waterfall{position:absolute;top:-50%;left:0;width:100%;height:60%;background:linear-gradient(180deg,rgba(20,40,180,0.0),rgba(50,80,220,0.7),rgba(80,40,200,0.8));filter:url(#liquid-reach);opacity:0}
+
+/* Nuru text */
+.nuru-text{position:absolute;font-size:clamp(3rem,12vw,7rem);font-weight:900;color:#fff;text-shadow:0 0 30px #a855f7,0 0 60px #6c3ce0;filter:url(#gooey-text);opacity:0;pointer-events:none;white-space:nowrap}
+
+/* Jackpot text */
+#jackpot-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);font-size:clamp(1.5rem,7vw,3.5rem);font-weight:900;text-align:center;background:linear-gradient(90deg,#ffd700,#ff6bcb,#00d4ff,#ffd700);background-size:300%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:url(#gooey-text);opacity:0;white-space:nowrap}
+
+/* Particles container */
+#particles{position:absolute;top:0;left:0;width:100%;height:100%}
+
+/* ===== SHAKE ===== */
+@keyframes shake{0%,100%{transform:translate(0)}10%{transform:translate(-3px,2px)}20%{transform:translate(3px,-2px)}30%{transform:translate(-2px,3px)}40%{transform:translate(2px,-3px)}50%{transform:translate(-3px,1px)}60%{transform:translate(3px,2px)}70%{transform:translate(-1px,-2px)}80%{transform:translate(2px,3px)}90%{transform:translate(-2px,-1px)}}
+.shaking{animation:shake 0.12s linear infinite}
+
+/* ===== BIG SYMBOL ===== */
+#big-symbol{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);opacity:0;z-index:11;pointer-events:none}
+#big-symbol canvas{width:clamp(120px,30vw,200px);height:clamp(120px,30vw,200px)}
+
+/* ===== MOBILE ===== */
+@media(max-width:500px){
+  #slot-frame{padding:8px;gap:4px}
+  .reel-container{border-radius:10px}
+  #info-bar{gap:8px}
+  .info-box{padding:4px 10px;min-width:60px}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== SVG FILTERS ===== -->
+<svg style="position:absolute;width:0;height:0;" aria-hidden="true">
+<defs>
+  <!-- Liquid border for slot frame -->
+  <filter id="liquid-border" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="3" seed="2" result="turb">
+      <animate attributeName="seed" from="1" to="80" dur="4s" repeatCount="indefinite"/>
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="turb" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+
+  <!-- Gooey text -->
+  <filter id="gooey-text">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+    <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 15 -6" result="goo"/>
+    <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+  </filter>
+
+  <!-- Waterfall liquid (lose) -->
+  <filter id="liquid-waterfall" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence id="wf-turb" type="fractalNoise" baseFrequency="0.012" numOctaves="4" seed="5" result="turb">
+      <animate attributeName="seed" from="1" to="60" dur="2s" repeatCount="indefinite"/>
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="turb" scale="45" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+
+  <!-- Reach liquid -->
+  <filter id="liquid-reach" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence id="reach-turb" type="fractalNoise" baseFrequency="0.02" numOctaves="3" seed="10" result="turb">
+      <animate attributeName="seed" from="1" to="40" dur="3s" repeatCount="indefinite"/>
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="turb" scale="35" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</defs>
+</svg>
+
+<!-- ===== BACKGROUND CANVAS ===== -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- ===== FX OVERLAY ===== -->
+<div id="fx-layer">
+  <div id="waterfall"></div>
+  <div id="reach-waterfall"></div>
+  <div id="particles"></div>
+  <div id="jackpot-text">LIQUID JACKPOT!</div>
+  <div id="big-symbol"><canvas width="200" height="200"></canvas></div>
+</div>
+
+<!-- ===== GAME ===== -->
+<div id="game">
+  <div id="title">LIQUID UNIVERSE</div>
+
+  <div id="info-bar">
+    <div class="info-box" id="credit-display">
+      <div class="label">CREDIT</div>
+      <div class="value" id="credit-val">1000</div>
+    </div>
+    <div class="info-box">
+      <div class="label">BET</div>
+      <div class="value" id="bet-val">10</div>
+    </div>
+    <div class="info-box" id="win-display">
+      <div class="label">WIN</div>
+      <div class="value" id="win-val">0</div>
+    </div>
+  </div>
+
+  <div id="slot-frame">
+    <div class="reel-container" id="reel-0"><div class="reel-strip" id="strip-0"></div></div>
+    <div class="reel-container" id="reel-1"><div class="reel-strip" id="strip-1"></div></div>
+    <div class="reel-container" id="reel-2"><div class="reel-strip" id="strip-2"></div></div>
+  </div>
+
+  <div id="controls">
+    <button class="bet-btn active" data-bet="10">10</button>
+    <button class="bet-btn" data-bet="50">50</button>
+    <button class="bet-btn" data-bet="100">100</button>
+    <button id="spin-btn">
+      <span class="drip" style="left:20%"></span>
+      <span class="drip" style="left:50%"></span>
+      <span class="drip" style="left:75%"></span>
+      SPIN
+    </button>
+  </div>
+
+  <div id="message">LIQUID UNIVERSEへようこそ！</div>
+</div>
+
+<script>
+// ============================================================
+//  SYMBOL DEFINITIONS
+// ============================================================
+const SYMBOLS = [
+  { id: 'drop',    name: 'リキッドドロップ',    color1: '#00b4ff', color2: '#0060c0', accent: '#80dfff' },
+  { id: 'planet',  name: 'リキッドプラネット',   color1: '#c060ff', color2: '#6020a0', accent: '#e0a0ff' },
+  { id: 'star',    name: 'リキッドスター',       color1: '#ffd700', color2: '#cc8800', accent: '#fff3a0' },
+  { id: 'vortex',  name: 'リキッドボルテックス', color1: '#00e0b0', color2: '#007060', accent: '#80ffd4' },
+  { id: 'crystal', name: 'リキッドクリスタル',   color1: '#ff6bcb', color2: '#b02080', accent: '#ffb0e0' },
+  { id: 'orb',     name: 'リキッドオーブ',       color1: '#8080ff', color2: '#4040c0', accent: '#c0c0ff' },
+];
+
+// ============================================================
+//  SYMBOL DRAWER (Canvas)
+// ============================================================
+class SymbolDrawer {
+  static draw(ctx, symbol, size, time = 0) {
+    const cx = size / 2, cy = size / 2, r = size * 0.35;
+    ctx.clearRect(0, 0, size, size);
+    const wobble = Math.sin(time * 2) * 3;
+    const wobble2 = Math.cos(time * 1.7) * 2;
+
+    switch (symbol.id) {
+      case 'drop': this._drawDrop(ctx, cx, cy, r, symbol, wobble, wobble2); break;
+      case 'planet': this._drawPlanet(ctx, cx, cy, r, symbol, wobble, time); break;
+      case 'star': this._drawStar(ctx, cx, cy, r, symbol, wobble, wobble2); break;
+      case 'vortex': this._drawVortex(ctx, cx, cy, r, symbol, time); break;
+      case 'crystal': this._drawCrystal(ctx, cx, cy, r, symbol, wobble, wobble2); break;
+      case 'orb': this._drawOrb(ctx, cx, cy, r, symbol, wobble, time); break;
+    }
+  }
+
+  static _drawDrop(ctx, cx, cy, r, s, w, w2) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx - r*0.3, cy - r*0.3, r*0.1, cx, cy, r*1.2);
+    grad.addColorStop(0, s.accent);
+    grad.addColorStop(0.5, s.color1);
+    grad.addColorStop(1, s.color2);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 1.3 + w);
+    ctx.bezierCurveTo(cx + r*0.15, cy - r*0.8, cx + r + w2, cy - r*0.1, cx + r*0.9 + w2, cy + r*0.3);
+    ctx.bezierCurveTo(cx + r*0.8, cy + r*1.1, cx + r*0.2, cy + r*1.2 + w*0.3, cx, cy + r*1.15 + w*0.3);
+    ctx.bezierCurveTo(cx - r*0.2, cy + r*1.2 + w*0.3, cx - r*0.8, cy + r*1.1, cx - r*0.9 - w2, cy + r*0.3);
+    ctx.bezierCurveTo(cx - r - w2, cy - r*0.1, cx - r*0.15, cy - r*0.8, cx, cy - r*1.3 + w);
+    ctx.fill();
+    // highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r*0.25, cy - r*0.2, r*0.2, r*0.3, -0.4, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  static _drawPlanet(ctx, cx, cy, r, s, w, t) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx - r*0.3, cy - r*0.3, r*0.1, cx, cy, r + Math.abs(w));
+    grad.addColorStop(0, s.accent);
+    grad.addColorStop(0.6, s.color1);
+    grad.addColorStop(1, s.color2);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const rr = r + Math.sin(a * 5 + t * 3) * r * 0.08 + Math.sin(a * 3 + t * 2) * r * 0.05;
+      const x = cx + Math.cos(a) * rr;
+      const y = cy + Math.sin(a) * rr;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // ring
+    ctx.strokeStyle = s.accent + '80';
+    ctx.lineWidth = r * 0.1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 1.4, r * 0.3, 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    // highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r*0.3, cy - r*0.3, r*0.2, r*0.25, -0.5, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  static _drawStar(ctx, cx, cy, r, s, w, w2) {
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, r*0.1, cx, cy, r*1.2);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(0.3, s.accent);
+    grad.addColorStop(0.7, s.color1);
+    grad.addColorStop(1, s.color2);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const rr = i % 2 === 0 ? r * 1.1 + w : r * 0.45 + w2;
+      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // glow center
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r*0.2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  static _drawVortex(ctx, cx, cy, r, s, t) {
+    ctx.save();
+    for (let j = 3; j >= 0; j--) {
+      const alpha = 0.2 + j * 0.2;
+      ctx.strokeStyle = j % 2 === 0 ? s.color1 + 'cc' : s.accent + 'aa';
+      ctx.lineWidth = r * 0.15;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= 80; i++) {
+        const frac = i / 80;
+        const a = frac * Math.PI * 4 + t * 3 + j * 0.8;
+        const rr = frac * r * (1.0 + j * 0.05);
+        const x = cx + Math.cos(a) * rr;
+        const y = cy + Math.sin(a) * rr;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.globalAlpha = alpha;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // center glow
+    const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r*0.3);
+    cg.addColorStop(0, s.accent);
+    cg.addColorStop(1, 'transparent');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r*0.3, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  static _drawCrystal(ctx, cx, cy, r, s, w, w2) {
+    ctx.save();
+    const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    grad.addColorStop(0, s.accent);
+    grad.addColorStop(0.5, s.color1);
+    grad.addColorStop(1, s.color2);
+    ctx.fillStyle = grad;
+    // hexagonal shape with wobble
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const rr = r * (0.95 + (i % 2) * 0.15) + (i % 2 ? w : w2);
+      ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // inner facets
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * r * 0.7, cy + Math.sin(a) * r * 0.7);
+      ctx.stroke();
+    }
+    // highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r*0.2, cy - r*0.35, r*0.18, r*0.12, -0.3, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  static _drawOrb(ctx, cx, cy, r, s, w, t) {
+    ctx.save();
+    const rr = r + Math.sin(t * 3) * r * 0.06;
+    const grad = ctx.createRadialGradient(cx - rr*0.3, cy - rr*0.3, rr*0.1, cx, cy + rr*0.1, rr);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.2, s.accent);
+    grad.addColorStop(0.6, s.color1);
+    grad.addColorStop(1, s.color2);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    // slightly blobby circle
+    for (let i = 0; i < 50; i++) {
+      const a = (i / 50) * Math.PI * 2;
+      const dr = rr + Math.sin(a * 6 + t * 4) * rr * 0.05;
+      const x = cx + Math.cos(a) * dr;
+      const y = cy + Math.sin(a) * dr;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // big highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(cx - rr*0.25, cy - rr*0.3, rr*0.3, rr*0.2, -0.3, 0, Math.PI*2);
+    ctx.fill();
+    // small highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(cx + rr*0.25, cy + rr*0.2, rr*0.1, rr*0.08, 0.5, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ============================================================
+//  SOUND MANAGER (Web Audio API)
+// ============================================================
+class SoundManager {
+  constructor() {
+    this.ctx = null;
+    this.initialized = false;
+  }
+
+  init() {
+    if (this.initialized) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.initialized = true;
+  }
+
+  _gain(vol = 0.3) {
+    const g = this.ctx.createGain();
+    g.gain.value = vol;
+    g.connect(this.ctx.destination);
+    return g;
+  }
+
+  // Reel spin sound - wet, bubbly
+  spinLoop() {
+    if (!this.ctx) return null;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this._gain(0.08);
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 8;
+    lfoGain.gain.value = 30;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    osc.type = 'sine';
+    osc.frequency.value = 120;
+    osc.connect(g);
+    lfo.start(now);
+    osc.start(now);
+    return { osc, lfo, gain: g };
+  }
+
+  stopSpinLoop(loop) {
+    if (!loop) return;
+    const now = this.ctx.currentTime;
+    loop.gain.gain.linearRampToValueAtTime(0, now + 0.3);
+    loop.osc.stop(now + 0.35);
+    loop.lfo.stop(now + 0.35);
+  }
+
+  // Reel stop - pop/plop
+  stopSound() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this._gain(0.2);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(400, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.12);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  // Lose waterfall - droopy low rumble
+  waterfallSound() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = 2.0;
+    // noise-like with filtered oscillators
+    for (let i = 0; i < 4; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this._gain(0.06);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(60 + i * 15, now);
+      osc.frequency.linearRampToValueAtTime(30 + i * 8, now + dur);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(300, now);
+      flt.frequency.linearRampToValueAtTime(80, now + dur);
+      flt.Q.value = 2;
+      osc.connect(flt);
+      flt.connect(g);
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.linearRampToValueAtTime(0.001, now + dur);
+      osc.start(now);
+      osc.stop(now + dur + 0.1);
+    }
+  }
+
+  // Reach tension sound
+  reachSound() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = 3.5;
+    const osc = this.ctx.createOscillator();
+    const g = this._gain(0.1);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(200, now);
+    osc.frequency.linearRampToValueAtTime(500, now + dur);
+    g.gain.setValueAtTime(0.05, now);
+    g.gain.linearRampToValueAtTime(0.12, now + dur * 0.8);
+    g.gain.linearRampToValueAtTime(0.001, now + dur);
+    // tremolo
+    const lfo = this.ctx.createOscillator();
+    const lfoG = this.ctx.createGain();
+    lfo.frequency.setValueAtTime(4, now);
+    lfo.frequency.linearRampToValueAtTime(12, now + dur);
+    lfoG.gain.value = 0.04;
+    lfo.connect(lfoG);
+    lfoG.connect(g.gain);
+    osc.connect(g);
+    lfo.start(now);
+    osc.start(now);
+    osc.stop(now + dur + 0.1);
+    lfo.stop(now + dur + 0.1);
+  }
+
+  // Nuru sound (squishy pop)
+  nuruSound() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this._gain(0.25);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(600, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(200, now + 0.25);
+    g.gain.setValueAtTime(0.25, now);
+    g.gain.linearRampToValueAtTime(0.001, now + 0.4);
+    osc.connect(g);
+    osc.start(now);
+    osc.stop(now + 0.45);
+  }
+
+  // Jackpot fanfare
+  jackpotSound() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [523, 659, 784, 1047, 1319, 1568];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.12;
+      const osc = this.ctx.createOscillator();
+      const g = this._gain(0.12);
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.linearRampToValueAtTime(0.001, t + 0.6);
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 3000;
+      osc.connect(flt);
+      flt.connect(g);
+      osc.start(t);
+      osc.stop(t + 0.7);
+    });
+    // sustained chord
+    [523, 659, 784].forEach(freq => {
+      const osc = this.ctx.createOscillator();
+      const g = this._gain(0.06);
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      g.gain.setValueAtTime(0.001, now + 0.7);
+      g.gain.linearRampToValueAtTime(0.06, now + 1.0);
+      g.gain.linearRampToValueAtTime(0.001, now + 3.0);
+      osc.connect(g);
+      osc.start(now + 0.7);
+      osc.stop(now + 3.1);
+    });
+  }
+}
+
+// ============================================================
+//  BACKGROUND RENDERER
+// ============================================================
+class BackgroundRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.stars = [];
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    for (let i = 0; i < 120; i++) {
+      this.stars.push({
+        x: Math.random() * this.w,
+        y: Math.random() * this.h,
+        r: Math.random() * 1.5 + 0.3,
+        speed: Math.random() * 0.3 + 0.05,
+        alpha: Math.random() * 0.5 + 0.3
+      });
+    }
+  }
+
+  resize() {
+    this.w = this.canvas.width = window.innerWidth;
+    this.h = this.canvas.height = window.innerHeight;
+  }
+
+  render(time) {
+    const { ctx, w, h } = this;
+    // gradient background
+    const grad = ctx.createLinearGradient(0, 0, w * 0.3, h);
+    grad.addColorStop(0, '#0a0a2e');
+    grad.addColorStop(0.5, '#12083d');
+    grad.addColorStop(1, '#0d1545');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // stars
+    for (const s of this.stars) {
+      s.y += s.speed;
+      if (s.y > h + 5) { s.y = -5; s.x = Math.random() * w; }
+      const flicker = 0.7 + Math.sin(time * 2 + s.x) * 0.3;
+      ctx.fillStyle = `rgba(200,220,255,${s.alpha * flicker})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// ============================================================
+//  REEL RENDERER
+// ============================================================
+class ReelRenderer {
+  constructor(containerId, stripId, index) {
+    this.container = document.getElementById(containerId);
+    this.strip = document.getElementById(stripId);
+    this.index = index;
+    this.symbolHeight = 0;
+    this.canvases = [];
+    this.symbolCount = 15; // symbols on strip
+    this.symbols = [];
+    this.position = 0;
+    this.spinning = false;
+    this.speed = 0;
+    this._buildStrip();
+  }
+
+  _buildStrip() {
+    this.strip.innerHTML = '';
+    this.symbolHeight = this.container.clientHeight / 3;
+    const totalSymbols = this.symbolCount;
+    for (let i = 0; i < totalSymbols; i++) {
+      const sym = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      this.symbols.push(sym);
+      const div = document.createElement('div');
+      div.className = 'reel-symbol';
+      div.style.height = this.symbolHeight + 'px';
+      const cvs = document.createElement('canvas');
+      const size = Math.min(this.symbolHeight * 0.8, this.container.clientWidth * 0.8);
+      cvs.width = size;
+      cvs.height = size;
+      div.appendChild(cvs);
+      this.strip.appendChild(div);
+      this.canvases.push({ canvas: cvs, symbol: sym, size });
+    }
+    this.totalHeight = this.symbolHeight * totalSymbols;
+    // Start showing symbols at certain position
+    this.position = this.symbolHeight;
+    this.strip.style.transform = `translateY(${-this.position}px)`;
+  }
+
+  drawSymbols(time) {
+    for (const c of this.canvases) {
+      const ctx = c.canvas.getContext('2d');
+      SymbolDrawer.draw(ctx, c.symbol, c.size, time);
+    }
+  }
+
+  getVisibleMiddleIndex() {
+    const idx = Math.round(this.position / this.symbolHeight) + 1;
+    return ((idx % this.symbolCount) + this.symbolCount) % this.symbolCount;
+  }
+
+  getMiddleSymbol() {
+    return this.symbols[this.getVisibleMiddleIndex()];
+  }
+
+  setResult(symbol) {
+    const midIdx = this.getVisibleMiddleIndex();
+    this.symbols[midIdx] = symbol;
+    const c = this.canvases[midIdx];
+    c.symbol = symbol;
+  }
+
+  update() {
+    if (this.spinning) {
+      this.position += this.speed;
+      if (this.position >= this.totalHeight - this.symbolHeight * 3) {
+        this.position -= this.totalHeight - this.symbolHeight * 3;
+      }
+      this.strip.style.transform = `translateY(${-this.position}px)`;
+    }
+  }
+
+  snapToSymbol() {
+    const nearest = Math.round((this.position - this.symbolHeight) / this.symbolHeight) * this.symbolHeight + this.symbolHeight;
+    this.position = nearest;
+    this.strip.style.transform = `translateY(${-this.position}px)`;
+  }
+}
+
+// ============================================================
+//  PARTICLE SYSTEM
+// ============================================================
+class ParticleSystem {
+  constructor(container) {
+    this.container = container;
+    this.particles = [];
+  }
+
+  emit(count, options = {}) {
+    const cx = options.x || window.innerWidth / 2;
+    const cy = options.y || window.innerHeight / 2;
+    const colors = options.colors || ['#ffd700', '#ff6bcb', '#00d4ff', '#a855f7', '#00e0b0'];
+    for (let i = 0; i < count; i++) {
+      const el = document.createElement('div');
+      const size = Math.random() * 12 + 6;
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      el.style.cssText = `position:absolute;width:${size}px;height:${size}px;background:${color};border-radius:50%;left:${cx}px;top:${cy}px;pointer-events:none;filter:url(#gooey-text);opacity:1;`;
+      this.container.appendChild(el);
+      const angle = Math.random() * Math.PI * 2;
+      const vel = Math.random() * 300 + 150;
+      this.particles.push({
+        el,
+        x: cx, y: cy,
+        vx: Math.cos(angle) * vel,
+        vy: Math.sin(angle) * vel - 100,
+        life: 1,
+        decay: 0.01 + Math.random() * 0.015,
+        gravity: 200,
+      });
+    }
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= p.decay;
+      p.el.style.left = p.x + 'px';
+      p.el.style.top = p.y + 'px';
+      p.el.style.opacity = Math.max(0, p.life);
+      p.el.style.transform = `scale(${p.life})`;
+      if (p.life <= 0) {
+        p.el.remove();
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  clear() {
+    for (const p of this.particles) p.el.remove();
+    this.particles = [];
+  }
+}
+
+// ============================================================
+//  ANIMATION DIRECTOR
+// ============================================================
+class AnimationDirector {
+  constructor(sound, particles) {
+    this.sound = sound;
+    this.particles = particles;
+    this.waterfall = document.getElementById('waterfall');
+    this.reachWaterfall = document.getElementById('reach-waterfall');
+    this.fxLayer = document.getElementById('fx-layer');
+    this.jackpotText = document.getElementById('jackpot-text');
+    this.bigSymbol = document.getElementById('big-symbol');
+    this.game = document.getElementById('game');
+  }
+
+  async loseAnimation() {
+    this.sound.waterfallSound();
+    const wf = this.waterfall;
+    wf.style.transition = 'none';
+    wf.style.top = '-120%';
+    wf.style.opacity = '1';
+    // force reflow
+    void wf.offsetHeight;
+    wf.style.transition = 'top 2s cubic-bezier(0.22,1,0.36,1)';
+    wf.style.top = '110%';
+    await this._wait(2200);
+    wf.style.transition = 'opacity 0.5s';
+    wf.style.opacity = '0';
+    await this._wait(500);
+  }
+
+  async reachAnimation() {
+    this.sound.reachSound();
+    const rw = this.reachWaterfall;
+    this.game.classList.add('shaking');
+
+    rw.style.transition = 'none';
+    rw.style.top = '-60%';
+    rw.style.opacity = '1';
+    void rw.offsetHeight;
+
+    // Stuttering descent
+    const steps = [
+      { top: '-25%', dur: 600 },
+      { top: '-30%', dur: 300 },
+      { top: '-15%', dur: 500 },
+      { top: '-20%', dur: 250 },
+      { top: '-5%', dur: 600 },
+      { top: '-12%', dur: 300 },
+      { top: '0%', dur: 400 },
+    ];
+    for (const step of steps) {
+      rw.style.transition = `top ${step.dur}ms cubic-bezier(0.4,0,0.6,1)`;
+      rw.style.top = step.top;
+      await this._wait(step.dur + 50);
+    }
+    this.game.classList.remove('shaking');
+    return rw;
+  }
+
+  async reachResolve(isWin) {
+    const rw = this.reachWaterfall;
+    if (isWin) {
+      // waterfall retreats upward
+      rw.style.transition = 'top 0.6s ease-in, opacity 0.6s';
+      rw.style.top = '-70%';
+      rw.style.opacity = '0';
+    } else {
+      // waterfall crashes down
+      this.sound.waterfallSound();
+      rw.style.transition = 'top 0.8s cubic-bezier(0.22,1,0.36,1)';
+      rw.style.top = '120%';
+      await this._wait(900);
+      rw.style.transition = 'opacity 0.4s';
+      rw.style.opacity = '0';
+    }
+    await this._wait(700);
+  }
+
+  async jackpotAnimation(symbol) {
+    // "ヌルッ！" x 3
+    for (let i = 0; i < 3; i++) {
+      this.sound.nuruSound();
+      const txt = document.createElement('div');
+      txt.className = 'nuru-text';
+      txt.textContent = 'ヌルッ！';
+      this.fxLayer.appendChild(txt);
+
+      if (i === 0) {
+        txt.style.left = '-50%';
+        txt.style.top = '30%';
+        txt.style.opacity = '1';
+        txt.style.transition = 'left 0.4s cubic-bezier(0.22,1,0.36,1)';
+        void txt.offsetHeight;
+        txt.style.left = '10%';
+      } else if (i === 1) {
+        txt.style.right = '-50%';
+        txt.style.left = 'auto';
+        txt.style.top = '50%';
+        txt.style.opacity = '1';
+        txt.style.transition = 'right 0.4s cubic-bezier(0.22,1,0.36,1)';
+        void txt.offsetHeight;
+        txt.style.right = '10%';
+      } else {
+        txt.style.left = '50%';
+        txt.style.top = '40%';
+        txt.style.transform = 'translate(-50%,-50%) scale(0)';
+        txt.style.opacity = '1';
+        txt.style.transition = 'transform 0.5s cubic-bezier(0.22,1,0.36,1)';
+        void txt.offsetHeight;
+        txt.style.transform = 'translate(-50%,-50%) scale(1.5)';
+      }
+      await this._wait(600);
+      txt.style.transition = 'opacity 0.3s';
+      txt.style.opacity = '0';
+      setTimeout(() => txt.remove(), 400);
+    }
+
+    // flash
+    this.fxLayer.style.background = 'rgba(255,215,0,0.3)';
+    setTimeout(() => { this.fxLayer.style.background = 'none'; }, 200);
+
+    // big symbol
+    const bsCanvas = this.bigSymbol.querySelector('canvas');
+    const ctx = bsCanvas.getContext('2d');
+    SymbolDrawer.draw(ctx, symbol, 200, 0);
+    this.bigSymbol.style.transition = 'transform 0.5s cubic-bezier(0.22,1,0.36,1), opacity 0.3s';
+    this.bigSymbol.style.opacity = '1';
+    this.bigSymbol.style.transform = 'translate(-50%,-50%) scale(1)';
+
+    // pulsate
+    let pulseCount = 0;
+    const pulseInterval = setInterval(() => {
+      const s = 1 + Math.sin(pulseCount * 0.3) * 0.1;
+      this.bigSymbol.style.transform = `translate(-50%,-50%) scale(${s})`;
+      SymbolDrawer.draw(ctx, symbol, 200, pulseCount * 0.05);
+      pulseCount++;
+    }, 50);
+
+    // particles
+    this.particles.emit(50, { colors: ['#ffd700', '#ff6bcb', '#00d4ff', '#a855f7'] });
+
+    // jackpot text
+    this.sound.jackpotSound();
+    this.jackpotText.style.transition = 'transform 0.6s cubic-bezier(0.22,1,0.36,1), opacity 0.4s';
+    this.jackpotText.style.opacity = '1';
+    this.jackpotText.style.transform = 'translate(-50%,-50%) scale(1)';
+    this.jackpotText.style.animation = 'titleShift 1s ease infinite';
+
+    // more particles over time
+    for (let i = 0; i < 3; i++) {
+      await this._wait(500);
+      this.particles.emit(25, {
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight * 0.5,
+        colors: ['#ffd700', '#ff6bcb', '#00d4ff']
+      });
+    }
+
+    await this._wait(2500);
+
+    // cleanup
+    clearInterval(pulseInterval);
+    this.bigSymbol.style.transition = 'opacity 0.5s';
+    this.bigSymbol.style.opacity = '0';
+    this.jackpotText.style.transition = 'opacity 0.5s';
+    this.jackpotText.style.opacity = '0';
+    await this._wait(600);
+    this.bigSymbol.style.transform = 'translate(-50%,-50%) scale(0)';
+    this.jackpotText.style.transform = 'translate(-50%,-50%) scale(0)';
+    this.jackpotText.style.animation = 'none';
+  }
+
+  _wait(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+}
+
+// ============================================================
+//  SLOT MACHINE (Game Logic)
+// ============================================================
+class SlotMachine {
+  constructor() {
+    this.credit = 1000;
+    this.bet = 10;
+    this.win = 0;
+    this.spinning = false;
+
+    // DOM
+    this.creditEl = document.getElementById('credit-val');
+    this.betEl = document.getElementById('bet-val');
+    this.winEl = document.getElementById('win-val');
+    this.messageEl = document.getElementById('message');
+    this.spinBtn = document.getElementById('spin-btn');
+
+    // Modules
+    this.sound = new SoundManager();
+    this.bg = new BackgroundRenderer(document.getElementById('bg-canvas'));
+    this.particles = new ParticleSystem(document.getElementById('particles'));
+    this.director = new AnimationDirector(this.sound, this.particles);
+
+    // Reels
+    this.reels = [
+      new ReelRenderer('reel-0', 'strip-0', 0),
+      new ReelRenderer('reel-1', 'strip-1', 1),
+      new ReelRenderer('reel-2', 'strip-2', 2),
+    ];
+
+    this._bindEvents();
+    this._startLoop();
+  }
+
+  _bindEvents() {
+    this.spinBtn.addEventListener('click', () => this.spin());
+    this.spinBtn.addEventListener('touchend', (e) => { e.preventDefault(); });
+
+    document.querySelectorAll('.bet-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.spinning) return;
+        document.querySelectorAll('.bet-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.bet = parseInt(btn.dataset.bet);
+        this.betEl.textContent = this.bet;
+      });
+    });
+  }
+
+  _startLoop() {
+    let lastTime = 0;
+    const loop = (timestamp) => {
+      const time = timestamp * 0.001;
+      const dt = lastTime ? time - lastTime : 0.016;
+      lastTime = time;
+
+      this.bg.render(time);
+      for (const reel of this.reels) {
+        reel.drawSymbols(time);
+        reel.update();
+      }
+      this.particles.update(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  updateUI() {
+    this.creditEl.textContent = this.credit;
+    this.winEl.textContent = this.win;
+  }
+
+  setMessage(msg) {
+    this.messageEl.textContent = msg;
+  }
+
+  async spin() {
+    if (this.spinning) return;
+    if (this.credit < this.bet) {
+      this.setMessage('クレジットが足りません！');
+      return;
+    }
+
+    // Init audio on first interaction
+    this.sound.init();
+
+    this.spinning = true;
+    this.spinBtn.classList.add('disabled');
+    this.credit -= this.bet;
+    this.win = 0;
+    this.updateUI();
+    this.setMessage('');
+
+    // Determine outcome
+    const result = this._lottery();
+
+    // Start spinning all reels
+    const spinLoop = this.sound.spinLoop();
+    for (const reel of this.reels) {
+      reel.spinning = true;
+      reel.speed = 12 + Math.random() * 4;
+    }
+
+    // Stop reel 0 after 1.0s
+    await this._wait(1000);
+    this.reels[0].spinning = false;
+    this.reels[0].setResult(result.symbols[0]);
+    this.reels[0].snapToSymbol();
+    this.sound.stopSound();
+
+    // Stop reel 1 after 0.8s
+    await this._wait(800);
+    this.reels[1].spinning = false;
+    this.reels[1].setResult(result.symbols[1]);
+    this.reels[1].snapToSymbol();
+    this.sound.stopSound();
+
+    const isReach = result.symbols[0].id === result.symbols[1].id;
+
+    if (isReach) {
+      // Reach animation
+      this.setMessage('リーチ...！');
+      // slow down reel 2 gradually
+      const slowDown = setInterval(() => {
+        if (this.reels[2].speed > 3) this.reels[2].speed -= 0.3;
+      }, 50);
+
+      const reachWf = await this.director.reachAnimation();
+
+      clearInterval(slowDown);
+
+      // Stop reel 2
+      this.reels[2].spinning = false;
+      this.reels[2].setResult(result.symbols[2]);
+      this.reels[2].snapToSymbol();
+      this.sound.stopSound();
+      this.sound.stopSpinLoop(spinLoop);
+
+      const isWin = result.type === 'jackpot';
+      await this.director.reachResolve(isWin);
+
+      if (isWin) {
+        // JACKPOT!
+        this.win = this.bet * 10;
+        this.credit += this.win;
+        this.updateUI();
+        this.setMessage(`LIQUID JACKPOT! +${this.win} クレジット！`);
+        await this.director.jackpotAnimation(result.symbols[0]);
+      } else {
+        this.setMessage('惜しい...！もう少しだった！');
+      }
+    } else {
+      // Normal - stop reel 2 after 1.2s
+      await this._wait(1200);
+      this.sound.stopSpinLoop(spinLoop);
+      this.reels[2].spinning = false;
+      this.reels[2].setResult(result.symbols[2]);
+      this.reels[2].snapToSymbol();
+      this.sound.stopSound();
+
+      if (result.type === 'lose') {
+        this.setMessage('ハズレ...');
+        await this.director.loseAnimation();
+      }
+    }
+
+    this.spinning = false;
+    this.spinBtn.classList.remove('disabled');
+    if (this.credit <= 0) {
+      this.setMessage('GAME OVER... クレジットがなくなりました');
+    }
+  }
+
+  _lottery() {
+    const rand = Math.random();
+    if (rand < 0.08) {
+      // Jackpot - all same
+      const sym = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      return { type: 'jackpot', symbols: [sym, sym, sym] };
+    } else if (rand < 0.33) {
+      // Reach (2 same + 1 different)
+      const sym = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      let diff = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      while (diff.id === sym.id) diff = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      return { type: 'reach', symbols: [sym, sym, diff] };
+    } else {
+      // Lose - all different (or at least not matching pattern)
+      const s0 = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      let s1 = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      let s2 = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      // Make sure it's not accidentally a jackpot or reach
+      while (s0.id === s1.id) s1 = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+      return { type: 'lose', symbols: [s0, s1, s2] };
+    }
+  }
+
+  _wait(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+}
+
+// ============================================================
+//  BOOT
+// ============================================================
+window.addEventListener('DOMContentLoaded', () => {
+  new SlotMachine();
+});
+</script>
+</body>
+</html>
